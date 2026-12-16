@@ -5,7 +5,9 @@
   const blobs = new Set();
   let counter = 0;
   let current = null;
+  let workerError = null;
   function invoke(command, payload = {}) {
+    if (workerError) return Promise.reject(workerError);
     return new Promise((resolve, reject) => {
       const id = ++counter;
       pending.set(id, {resolve, reject});
@@ -20,7 +22,8 @@
     else item.resolve(data.wave ? new Blob([data.wave], {type:"audio/wav"}) : data.value);
   };
   worker.onerror = () => {
-    for (const item of pending.values()) item.reject(new Error("The music engine stopped. Download your song and reload the page."));
+    workerError = new Error("The music engine stopped. Download your song and reload the page.");
+    for (const item of pending.values()) item.reject(workerError);
     pending.clear();
   };
   function url(blob) { const value = URL.createObjectURL(blob); blobs.add(value); return value; }
