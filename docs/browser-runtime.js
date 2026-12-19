@@ -24,7 +24,13 @@
     pending.clear();
   };
   function url(blob) { const value = URL.createObjectURL(blob); blobs.add(value); return value; }
-  function clearAudio() { for (const value of blobs) URL.revokeObjectURL(value); blobs.clear(); }
+  function clearMix() {
+    if (current?.mix) { URL.revokeObjectURL(current.mix); blobs.delete(current.mix); delete current.mix; }
+    const link = document.querySelector("#downloadWave");
+    link.hidden = true;
+    link.removeAttribute("href");
+  }
+  function clearAudio() { clearMix(); for (const value of blobs) URL.revokeObjectURL(value); blobs.clear(); }
   function requireSong(path) {
     if (!current || current.path !== path) throw new Error("This song is no longer in the current session");
   }
@@ -46,8 +52,9 @@
     if (route === "/api/projects") return {projects:current ? [{path:current.path, title:current.score.title, profile:current.score.profile, bpm:current.score.bpm}] : []};
     if (route === "/api/read") { requireSong(new URL(endpoint, location.href).searchParams.get("path")); return inspected(); }
     if (route === "/api/new") {
+      const score = await invoke("new", data);
       clearAudio();
-      current = {path:`session-${++counter}`, score:await invoke("new", data)};
+      current = {path:`session-${++counter}`, score};
       return inspected();
     }
     if (route === "/api/transcribe") {
@@ -86,12 +93,13 @@
       const previous = await invoke("inspect", {score:current.score});
       if (previous.score_sha256 !== data.expected_sha256) throw new Error("The song changed. Please try again.");
       current.score = await invoke("patch", {score:current.score, operations:data.operations});
+      clearMix();
       return inspected();
     }
     if (route === "/api/render") {
       requireSong(data.path);
       const wave = await invoke("render", {score:current.score});
-      if (current.mix) { URL.revokeObjectURL(current.mix); blobs.delete(current.mix); }
+      clearMix();
       current.mix = url(wave);
       const link = document.querySelector("#downloadWave");
       link.href = current.mix; link.hidden = false;
